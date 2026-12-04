@@ -25,7 +25,11 @@ class ER {
     this.stepFlash = 0;
     this.lastSteps = 0;
     this.stats = { saved: 0, lost: 0, left: 0, redWaits: [], idle: 0 };
+    this.drag = null;          // { p, x, y, index } while the player drags someone
+    this.movedOnce = false;    // hides the "Drag me" hint after the first move
   }
+
+  canSort() { return this.queue.name === "Hand"; }
 
   doctorFree() { return this.current === null; }
   front() { return this.queue.peek(); }
@@ -45,6 +49,7 @@ class ER {
     for (const p of this.queue.displayOrder()) {
       p.patience -= dt;
       if (p.patience <= 0) {
+        if (this.drag && this.drag.p === p) this.drag = null;
         this.queue.remove(p);
         if (p.severity === 3) {
           this.stats.lost++;
@@ -81,6 +86,7 @@ class ER {
 
     this.layout();
     for (const p of this.visible) p.update();
+    if (this.drag) { this.drag.p.x = this.drag.x; this.drag.p.y = this.drag.y; }
     this.visible = this.visible.filter(p => !p.gone() && !(p.mode === "out" && p.x > 1380));
     for (const t of this.toasts) { t.y -= 0.8; t.life--; }
     this.toasts = this.toasts.filter(t => t.life > 0);
@@ -97,6 +103,42 @@ class ER {
     }
     this.sendFront();
   }
+
+  // ---- dragging (Round 2) ----
+  // Returns true if p may be dragged. Round 1: no cutting in line.
+  startDrag(p, x, y) {
+    if (!p || p.mode !== "wait") return false;
+    if (!this.canSort()) {
+      p.shake = 24;
+      this.toast("No cutting in line!", p.x, p.y - 110, "#555555");
+      return false;
+    }
+    // keep the grab point under the finger; lift the patient a little
+    this.drag = { p, dx: p.x - x, dy: p.y - y - 20, x: p.x, y: p.y - 20, index: this.queue.displayOrder().indexOf(p) };
+    return true;
+  }
+
+  dragTo(x, y) {
+    if (!this.drag) return;
+    this.drag.x = x + this.drag.dx; this.drag.y = y + this.drag.dy;
+    x = this.drag.x;
+    const n = this.queue.size() - 1;              // everyone except the dragged one
+    const gap = this.lineGap(n + 1);
+    this.drag.index = Math.max(0, Math.min(n, Math.round((x - LINE_X0) / gap)));
+  }
+
+  endDrag() {
+    if (!this.drag) return;
+    const { p, index } = this.drag;
+    this.drag = null;
+    if (p.mode !== "wait") return;
+    if (this.queue.move(p, index)) {
+      this.movedOnce = true;
+      if (index === 0 && p.severity === 3) this.toast("To the front!", p.x, p.y - 110, "#1E7A44");
+    }
+  }
+
+  lineGap(n) { return Math.min(118, (LINE_X1 - LINE_X0) / Math.max(1, n - 1)); }
 
   sendFront() {
     const p = this.queue.extractMax();
@@ -126,7 +168,16 @@ class ER {
       }
       return;
     }
-    const gap = Math.min(118, (LINE_X1 - LINE_X0) / Math.max(1, n - 1));
+    const gap = this.lineGap(n);
+    if (this.drag) {
+      // leave an empty seat where the dragged patient would land
+      const others = order.filter(p => p !== this.drag.p);
+      others.forEach((p, i) => {
+        p.tx = LINE_X0 + (i < this.drag.index ? i : i + 1) * gap;
+        p.ty = LINE_Y;
+      });
+      return;
+    }
     for (let i = 0; i < n; i++) { order[i].tx = LINE_X0 + i * gap; order[i].ty = LINE_Y; }
   }
 
@@ -176,20 +227,44 @@ class ER {
       this.drawPyramidLines();
     }
 
+    // where the dragged patient will land
+    if (this.drag) {
+      const gx = LINE_X0 + this.drag.index * this.lineGap(this.queue.size());
+      noFill(); stroke("#3C8DE0"); strokeWeight(4);
+      drawingContext.setLineDash([10, 8]);
+      rect(gx - 52, LINE_Y - 110, 104, 200, 14);
+      drawingContext.setLineDash([]);
+      noStroke();
+    }
+
     // patients
     const f = this.front();
+    const dragging = this.drag ? this.drag.p : null;
+    let redHint = null;
+    if (o.hint && this.canSort() && !this.movedOnce && !dragging) {
+      redHint = this.queue.displayOrder().find((p, i) => i > 0 && p.severity === 3 && p.mode === "wait");
+    }
     for (const p of this.visible) {
-      if (p === this.current) continue;
-      p.draw(o.hint && p === f && free && p.mode === "wait");
+      if (p === this.current || p === dragging) continue;
+      p.draw(o.hint && p === f && free && p.mode === "wait" && !dragging && !redHint);
     }
     if (this.current) this.current.draw(false);
+    if (dragging) dragging.draw(false);
 
-    // "Double-click me!" above the front patient
-    if (o.hint && f && free && f.mode === "wait") {
-      fill("#1E7A44"); textSize(20); textStyle(BOLD);
-      text("Double-click me!", f.x, f.y - 138 + Math.sin(frameCount * 0.12) * 4);
-      textStyle(NORMAL);
+
+
+    // Hints (Round 1 and 2). Round 2 first teaches dragging a red patient to the front;
+    // after the player's first move only "Double-click me!" stays.
+    const bob = Math.sin(frameCount * 0.12) * 4;
+    textStyle(BOLD); textSize(20);
+    if (redHint) {
+      fill("#C0392B");
+      text("Drag me to the front!", redHint.x, redHint.y - 172 + bob);
+    } else if (o.hint && f && free && f.mode === "wait" && !dragging) {
+      fill("#1E7A44");
+      text("Double-click me!", f.x, f.y - 172 + bob);
     }
+    textStyle(NORMAL);
 
     // floating messages
     for (const t of this.toasts) {
@@ -233,7 +308,7 @@ class ER {
       left: this.stats.left,
       wait: w.length ? +(w.reduce((a, b) => a + b, 0) / w.length).toFixed(1) : 0,
       idle: +this.stats.idle.toFixed(1),
-      steps: this.queue.steps,
+      steps: this.queue.steps,     // Round 2: the player's moves
     };
   }
 }

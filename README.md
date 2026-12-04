@@ -9,9 +9,9 @@
 
 | 階段 | 時間 | 內容 |
 | --- | --- | --- |
-| Round 1 — Normal Queue | 50 秒 | 病人照到達順序排隊，醫生有空時雙擊最前面的病人 |
-| Round 2 — Priority Queue | 50 秒 | 同一批病人，最急的自動排到最前面，操作一樣 |
-| Round 3 — Four Computers | 約 25 秒（2 倍速） | 四種做法（Lazy / Tidy / Picky / Smart）同時處理同一批病人 |
+| Round 1 — Normal Queue | 50 秒 | 病人照到達順序排隊，不能插隊（拖曳會被擋下）；醫生有空時雙擊最前面的病人 |
+| Round 2 — You Are the Priority Queue | 50 秒 | 同一批病人，玩家可以拖曳病人重新排序，把最急的拖到最前面再雙擊；拖曳次數會記錄下來 |
+| Round 3 — Four Computers | 約 25 秒（2 倍速） | 換電腦來排序：四種做法（Lazy / Tidy / Picky / Smart）同時處理同一批病人 |
 | 結果 | — | 三段對照表、病人變多時的步驟數比較，成績自動送出 |
 
 ## 在自己電腦上執行
@@ -27,9 +27,9 @@
 | `stats.html` | 全班統計頁（報告時投影用） |
 | `js/config.js` | **所有可調的數字**：回合長度、醫生速度、耐心、到達間隔、亂數種子、成績要送到哪裡 |
 | `js/patient.js` | 病人清單（固定亂數種子）、病人與畫法 |
-| `js/queues.js` | 四種排隊做法：Lazy（普通 queue）、Tidy（排好序的串列）、Picky（叫號時再找）、Smart（heap） |
+| `js/queues.js` | 排隊做法：Hand（玩家拖曳排序，Round 2）、Lazy（普通 queue）、Tidy（排好序的串列）、Picky（叫號時再找）、Smart（heap） |
 | `js/er.js` | 一間急診室：醫生、候診區、統計數字 |
-| `js/main.js` | 遊戲流程、各畫面、雙擊判定 |
+| `js/main.js` | 遊戲流程、各畫面、雙擊與拖曳判定 |
 | `js/recorder.js` | 送出成績 |
 | `processing_v1/` | 舊的 Processing 版本（拖曳排隊），留作參考 |
 

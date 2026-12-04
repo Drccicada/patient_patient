@@ -32,17 +32,17 @@
 <body>
 <main>
   <h1>Class Results</h1>
-  <p class="sub">Normal Queue (Round 1) vs Priority Queue (Round 2) — same patients, same doctor. <span id="status">Loading…</span></p>
+  <p class="sub">Normal Queue (Round 1) vs sorting by hand (Round 2) — same patients, same doctor. <span id="status">Loading…</span></p>
 
   <div class="grid">
     <div class="card"><div class="label">Players</div><div class="big" id="players">–</div></div>
     <div class="card"><div class="label">Red patients lost (average)</div>
       <div class="vs"><div><div class="big red" id="lost1">–</div><div class="label">Normal Queue</div></div>
-      <div><div class="big green" id="lost2">–</div><div class="label">Priority Queue</div></div></div></div>
+      <div><div class="big green" id="lost2">–</div><div class="label">You sorted</div></div></div></div>
     <div class="card"><div class="label">Red patients waited (average seconds)</div>
       <div class="vs"><div><div class="big" id="wait1">–</div><div class="label">Normal Queue</div></div>
-      <div><div class="big" id="wait2">–</div><div class="label">Priority Queue</div></div></div></div>
-    <div class="card"><div class="label">Lost fewer red patients with the priority queue</div><div class="big green" id="better">–</div></div>
+      <div><div class="big" id="wait2">–</div><div class="label">You sorted</div></div></div></div>
+    <div class="card"><div class="label">Lost fewer red patients after sorting</div><div class="big green" id="better">–</div></div>
   </div>
 
   <div class="card">
@@ -50,7 +50,7 @@
       <strong>Every player</strong><button id="reload">Refresh</button>
     </div>
     <div class="scroll"><table>
-      <thead><tr><th>Nickname</th><th>R1 saved</th><th>R1 lost</th><th>R1 waited</th><th>R2 saved</th><th>R2 lost</th><th>R2 waited</th><th>Time</th></tr></thead>
+      <thead><tr><th>Nickname</th><th>R1 saved</th><th>R1 lost</th><th>R1 waited</th><th>R2 saved</th><th>R2 lost</th><th>R2 waited</th><th>R2 drags</th><th>Time</th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
   </div>
@@ -106,7 +106,7 @@ function render(list) {
   tbody.textContent = "";
   list.slice().sort((a, b) => String(b.time).localeCompare(String(a.time))).forEach(r => {
     const tr = document.createElement("tr");
-    [r.nickname, r.r1_saved, r.r1_lost, r.r1_wait, r.r2_saved, r.r2_lost, r.r2_wait,
+    [r.nickname, r.r1_saved, r.r1_lost, r.r1_wait, r.r2_saved, r.r2_lost, r.r2_wait, r.r2_moves,
      r.time ? new Date(r.time).toLocaleTimeString() : ""].forEach(v => {
       const td = document.createElement("td");
       td.textContent = v == null ? "" : String(v);     // never markup

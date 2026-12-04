@@ -13,6 +13,7 @@ let er1, er2, er3 = [];
 let results = {};
 let buttons = [];
 let lastTap = null;
+let press = null;            // the current pointer press: { er, patient, x, y, dragging, tried }
 let stepChart = null;
 
 const ROUND_INFO = {
@@ -20,17 +21,17 @@ const ROUND_INFO = {
     title: "Round 1 — Normal Queue",
     lines: ["Patients line up in the order they arrive.",
             "When the doctor is FREE, double-click the first patient.",
-            "Red patients can't wait long. Watch what happens..."],
+            "No cutting in line! Red patients can't wait long. Watch what happens..."],
   },
   INTRO2: {
-    title: "Round 2 — Priority Queue",
-    lines: ["Same patients. One new rule:",
-            "the most urgent patient always moves to the front.",
-            "Double-click the first patient, just like before."],
+    title: "Round 2 — You Are the Priority Queue",
+    lines: ["Same patients. Now you may change the order:",
+            "DRAG patients to sort the line — most urgent at the front.",
+            "Then double-click the first patient, just like before."],
   },
   INTRO3: {
     title: "Round 3 — Four Computers",
-    lines: ["Four computers handle the same patients in four different ways.",
+    lines: ["Sorting by hand is hard work! Computers do it for us — in different ways.",
             "Just watch: who saves the red patients? \"Steps\" counts how much work each one does.",
             "This round plays at 2x speed."],
   },
@@ -43,6 +44,9 @@ function setup() {
   textFont("sans-serif");
   computeView();
   c.elt.addEventListener("pointerdown", onPointerDown);
+  c.elt.addEventListener("pointermove", onPointerMove);
+  c.elt.addEventListener("pointerup", onPointerUp);
+  c.elt.addEventListener("pointercancel", onPointerUp);
   c.elt.addEventListener("contextmenu", e => e.preventDefault());
   spawns = makeSpawns(CONFIG.SEED);
   document.getElementById("startBtn").addEventListener("click", startGame);
@@ -81,8 +85,8 @@ function draw() {
     const er = state === "ROUND1" ? er1 : er2;
     er.update(dt);
     er.draw({ hint: true });
-    drawHUD(er, state === "ROUND1" ? "Round 1 — Normal Queue" : "Round 2 — Priority Queue",
-      state === "ROUND1" ? "First come, first served" : "Most urgent, first served");
+    drawHUD(er, state === "ROUND1" ? "Round 1 — Normal Queue" : "Round 2 — You Sort",
+      state === "ROUND1" ? "First come, first served" : "Drag to reorder · most urgent first");
     if (er.clock >= CONFIG.ROUND_SEC) finishRound();
   } else if (state === "ROUND3") {
     for (let k = 0; k < CONFIG.ROUND3_SPEED; k++) for (const e of er3) if (e.clock < CONFIG.ROUND_SEC) e.update(dt);
@@ -101,12 +105,13 @@ function draw() {
 // ---------------------------------------------------------------- flow
 function beginRound(name) {
   if (name === "ROUND1") er1 = new ER("Lazy", spawns, false);
-  if (name === "ROUND2") er2 = new ER("Smart", spawns, false);
+  if (name === "ROUND2") er2 = new ER("Hand", spawns, false);
   if (name === "ROUND3") {
     er3 = ["Lazy", "Tidy", "Picky", "Smart"].map(q => new ER(q, spawns, true));
     er3[3].pyramid = true;
   }
   state = name;
+  press = null; lastTap = null;
 }
 
 function finishRound() {
@@ -126,7 +131,7 @@ function buildRecord() {
   return {
     nickname,
     r1_saved: r1.saved, r1_lost: r1.lost, r1_left: r1.left, r1_wait: r1.wait, r1_idle: r1.idle,
-    r2_saved: r2.saved, r2_lost: r2.lost, r2_left: r2.left, r2_wait: r2.wait, r2_idle: r2.idle,
+    r2_saved: r2.saved, r2_lost: r2.lost, r2_left: r2.left, r2_wait: r2.wait, r2_idle: r2.idle, r2_moves: r2.steps,
     r3_steps_tidy: by("Tidy").steps, r3_steps_picky: by("Picky").steps, r3_steps_smart: by("Smart").steps,
     seed: CONFIG.SEED,
     time: new Date().toISOString(),
@@ -134,26 +139,52 @@ function buildRecord() {
 }
 
 // ---------------------------------------------------------------- input
+// Double-click (or double-tap) a patient = send to the doctor.
+// Press and move = drag (Round 2 only; Round 1 says "No cutting in line!").
+function eventToRoom(ev) {
+  const rect = ev.target.getBoundingClientRect();
+  return toRoom(ev.clientX - rect.left, ev.clientY - rect.top);
+}
+
+function currentER() { return state === "ROUND1" ? er1 : (state === "ROUND2" ? er2 : null); }
+
 function onPointerDown(ev) {
   ev.preventDefault();
-  const rect = ev.target.getBoundingClientRect();
-  const p = toRoom(ev.clientX - rect.left, ev.clientY - rect.top);
+  const p = eventToRoom(ev);
 
   for (const b of buttons) {
     if (p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h) { b.action(); return; }
   }
 
-  if (state === "ROUND1" || state === "ROUND2") {
-    const er = state === "ROUND1" ? er1 : er2;
-    const hit = er.patientAt(p.x, p.y);
-    const now = performance.now();
-    if (hit && lastTap && lastTap.patient === hit && now - lastTap.t < 450) {
-      er.trySend(hit);           // double-click / double-tap
-      lastTap = null;
-    } else {
-      lastTap = hit ? { patient: hit, t: now } : null;
-    }
+  const er = currentER();
+  if (!er) return;
+  const hit = er.patientAt(p.x, p.y);
+  const now = performance.now();
+  if (hit && lastTap && lastTap.patient === hit && now - lastTap.t < 450) {
+    er.trySend(hit);             // double-click / double-tap
+    lastTap = null; press = null;
+    return;
   }
+  lastTap = hit ? { patient: hit, t: now } : null;
+  press = hit ? { er, patient: hit, x: p.x, y: p.y, dragging: false, tried: false } : null;
+  if (hit) { try { ev.target.setPointerCapture(ev.pointerId); } catch (e) {} }
+}
+
+function onPointerMove(ev) {
+  if (!press) return;
+  ev.preventDefault();
+  const p = eventToRoom(ev);
+  if (!press.dragging && !press.tried && Math.hypot(p.x - press.x, p.y - press.y) > 14) {
+    press.tried = true;
+    lastTap = null;              // a drag is not half of a double-click
+    press.dragging = press.er.startDrag(press.patient, press.x, press.y);
+  }
+  if (press.dragging) press.er.dragTo(p.x, p.y);
+}
+
+function onPointerUp() {
+  if (press && press.dragging) press.er.endDrag();
+  press = null;
 }
 
 // ---------------------------------------------------------------- drawing helpers
@@ -229,9 +260,10 @@ function drawCompareTable(y) {
   const cols = [["", null], ["Saved", "saved"], ["Lost (red)", "lost"], ["Left", "left"], ["Red waited", "wait"]];
   textAlign(CENTER, CENTER);
   cols.forEach(([h], i) => { fill("#6F8091"); textSize(16); text(h, 330 + i * 160, y - 30); });
-  [["Normal Queue", r1], ["Priority Queue", r2]].forEach(([name, r], j) => {
+  [["Normal Queue", r1], ["You sorted", r2]].forEach(([name, r], j) => {
     const yy = y + 20 + j * 56;
-    fill("#24323F"); textSize(20); textStyle(BOLD); text(name, 330, yy); textStyle(NORMAL);
+    fill("#24323F"); textSize(20); textStyle(BOLD); text(name, 330, yy - (j ? 9 : 0)); textStyle(NORMAL);
+    if (j) { fill("#6F8091"); textSize(14); text(r.steps + " drags", 330, yy + 15); }
     cols.slice(1).forEach(([, key], i) => {
       const v = key === "wait" ? r[key] + "s" : r[key];
       fill(key === "lost" && r[key] > 0 ? "#DC3232" : "#24323F"); textSize(26); text(v, 490 + i * 160, yy);

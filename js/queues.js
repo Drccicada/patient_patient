@@ -24,6 +24,28 @@ class LazyQueue {
   displayOrder() { return this.items.slice(); }
 }
 
+// Round 2: the PLAYER is the priority queue. Newcomers sit at the back;
+// the player drags people into order. `steps` counts the player's moves.
+class HandQueue {
+  constructor() { this.items = []; this.steps = 0; this.name = "Hand"; this.label = "You sort"; }
+  insert(p) { this.items.push(p); }
+  extractMax() { return this.items.shift(); }               // whoever the player put first
+  remove(p) { const i = this.items.indexOf(p); if (i >= 0) this.items.splice(i, 1); }
+  move(p, to) {                                              // returns true if the order changed
+    const from = this.items.indexOf(p);
+    if (from < 0) return false;
+    this.items.splice(from, 1);
+    to = Math.max(0, Math.min(to, this.items.length));
+    this.items.splice(to, 0, p);
+    if (to === from) return false;
+    this.steps += 1;
+    return true;
+  }
+  peek() { return this.items[0]; }
+  size() { return this.items.length; }
+  displayOrder() { return this.items.slice(); }
+}
+
 // Sorted line: every arrival walks in from the back until it finds its place.
 class TidyQueue {
   constructor() { this.items = []; this.steps = 0; this.name = "Tidy"; this.label = "Sorted line"; }
@@ -126,6 +148,7 @@ function makeQueue(name) {
   if (name === "Tidy") return new TidyQueue();
   if (name === "Picky") return new PickyQueue();
   if (name === "Smart") return new SmartQueue();
+  if (name === "Hand") return new HandQueue();
   return new LazyQueue();
 }
 
