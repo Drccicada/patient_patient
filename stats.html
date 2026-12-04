@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patient Patient Class Results</title>
+<style>
+  :root { --bg: #EEF3F7; --card: #FFFFFF; --ink: #24323F; --muted: #6F8091; --line: #CBD6E0; --red: #DC3232; --green: #2E8B57; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) { --bg: #1F2A36; --card: #2C3B4A; --ink: #EEF3F7; --muted: #B9C7D4; --line: #41505E; --red: #FF8A8A; --green: #7FE0A0; }
+  }
+  :root[data-theme="dark"] { --bg: #1F2A36; --card: #2C3B4A; --ink: #EEF3F7; --muted: #B9C7D4; --line: #41505E; --red: #FF8A8A; --green: #7FE0A0; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 34px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; }
+  .big { font-size: 44px; font-weight: 800; line-height: 1.1; }
+  .label { color: var(--muted); font-size: 15px; }
+  .vs { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; }
+  .red { color: var(--red); } .green { color: var(--green); }
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; }
+  .scroll { overflow-x: auto; }
+  #status { color: var(--muted); }
+  button { font-size: 16px; padding: 8px 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Class Results</h1>
+  <p class="sub">Normal Queue (Round 1) vs Priority Queue (Round 2) — same patients, same doctor. <span id="status">Loading…</span></p>
+
+  <div class="grid">
+    <div class="card"><div class="label">Players</div><div class="big" id="players">–</div></div>
+    <div class="card"><div class="label">Red patients lost (average)</div>
+      <div class="vs"><div><div class="big red" id="lost1">–</div><div class="label">Normal Queue</div></div>
+      <div><div class="big green" id="lost2">–</div><div class="label">Priority Queue</div></div></div></div>
+    <div class="card"><div class="label">Red patients waited (average seconds)</div>
+      <div class="vs"><div><div class="big" id="wait1">–</div><div class="label">Normal Queue</div></div>
+      <div><div class="big" id="wait2">–</div><div class="label">Priority Queue</div></div></div></div>
+    <div class="card"><div class="label">Lost fewer red patients with the priority queue</div><div class="big green" id="better">–</div></div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <strong>Every player</strong><button id="reload">Refresh</button>
+    </div>
+    <div class="scroll"><table>
+      <thead><tr><th>Nickname</th><th>R1 saved</th><th>R1 lost</th><th>R1 waited</th><th>R2 saved</th><th>R2 lost</th><th>R2 waited</th><th>Time</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table></div>
+  </div>
+</main>
+
+<script src="js/config.js"></script>
+<script>
+// Reads every saved result: from the Google Sheet if CONFIG.GOOGLE_SHEET.id is set,
+// otherwise from this artifact's built-in database.
+const $ = id => document.getElementById(id);
+
+function loadFromSheet() {
+  return new Promise((resolve, reject) => {
+    const cb = "sheetCb" + Date.now();
+    const timer = setTimeout(() => reject(new Error("timeout")), 10000);
+    window[cb] = (resp) => {
+      clearTimeout(timer);
+      try {
+        const rows = resp.table.rows.map(r => r.c.map(c => (c ? c.v : null)));
+        // column A = timestamp, column B = the JSON the game sent
+        resolve(rows.map(r => { try { return JSON.parse(r[1]); } catch (e) { return null; } }).filter(Boolean));
+      } catch (e) { reject(e); }
+    };
+    const s = document.createElement("script");
+    s.src = "https://docs.google.com/spreadsheets/d/" + encodeURIComponent(CONFIG.GOOGLE_SHEET.id) +
+      "/gviz/tq?gid=" + encodeURIComponent(CONFIG.GOOGLE_SHEET.gid) + "&tqx=responseHandler:" + cb;
+    s.onerror = () => { clearTimeout(timer); reject(new Error("sheet not reachable")); };
+    document.body.appendChild(s);
+  });
+}
+
+async function loadFromDb() {
+  if (!window.claude || typeof window.claude.use !== "function") return null;
+  const db = await window.claude.use("db");
+  if (!db) return null;
+  const snap = await Promise.race([db.collection("results").limit(1000).get(),
+    new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 10000))]);
+  return snap.docs.map(d => d.data());
+}
+
+const num = v => (typeof v === "number" && isFinite(v) ? v : 0);
+const avg = (list, key) => list.length ? list.reduce((a, r) => a + num(r[key]), 0) / list.length : 0;
+
+function render(list) {
+  $("players").textContent = list.length;
+  $("lost1").textContent = avg(list, "r1_lost").toFixed(1);
+  $("lost2").textContent = avg(list, "r2_lost").toFixed(1);
+  $("wait1").textContent = avg(list, "r1_wait").toFixed(1) + "s";
+  $("wait2").textContent = avg(list, "r2_wait").toFixed(1) + "s";
+  const better = list.filter(r => num(r.r2_lost) < num(r.r1_lost)).length;
+  $("better").textContent = list.length ? better + " / " + list.length : "–";
+  const tbody = $("rows");
+  tbody.textContent = "";
+  list.slice().sort((a, b) => String(b.time).localeCompare(String(a.time))).forEach(r => {
+    const tr = document.createElement("tr");
+    [r.nickname, r.r1_saved, r.r1_lost, r.r1_wait, r.r2_saved, r.r2_lost, r.r2_wait,
+     r.time ? new Date(r.time).toLocaleTimeString() : ""].forEach(v => {
+      const td = document.createElement("td");
+      td.textContent = v == null ? "" : String(v);     // never markup
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+}
+
+async function load() {
+  $("status").textContent = "Loading…";
+  try {
+    let list = null;
+    if (CONFIG.GOOGLE_SHEET.id) list = await loadFromSheet();
+    else list = await loadFromDb();
+    if (list === null) { $("status").textContent = "No storage set up yet."; render([]); return; }
+    render(list);
+    $("status").textContent = "Updated " + new Date().toLocaleTimeString() + ".";
+  } catch (e) {
+    $("status").textContent = "Could not load results.";
+  }
+}
+$("reload").addEventListener("click", load);
+load();
+</script>
+</body>
+</html>
