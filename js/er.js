@@ -78,6 +78,23 @@ class ER {
     }
 
     // the doctor
+        // the doctor
+    if (this.current) {
+      this.doctorLeft -= dt;
+      if (this.doctorLeft <= 0) {
+        this.current.mode = "done";
+        this.current = null;
+        this.react = CONFIG.COMPUTER_REACT;
+      }
+    } else if (this.queue.size() > 0) {
+      if (this.auto) {
+        this.react -= dt;                       // Round 3：電腦仍保留反應時間
+        if (this.react <= 0) this.sendFront();
+      } else {
+        this.sendFront();                       // 玩家模式：醫生一有空就自動送最前面的人
+      }
+    }
+    /*
     if (this.current) {
       this.doctorLeft -= dt;
       if (this.doctorLeft <= 0) {
@@ -93,7 +110,7 @@ class ER {
         this.stats.idle += dt;                 // doctor waiting for the player
       }
     }
-
+    */
     if (this.queue.steps !== this.lastSteps) { this.stepFlash = 8; this.lastSteps = this.queue.steps; }
     if (this.stepFlash > 0) this.stepFlash--;
     if (this.waveFlash > 0) this.waveFlash--;
@@ -157,6 +174,7 @@ class ER {
   sendFront() {
     const p = this.queue.extractMax();
     if (!p) return;
+    if (this.drag && this.drag.p === p) this.drag = null;
     p.mode = "doctor";
     this.current = p;
     this.doctorLeft = this.rules.doctorSec;
@@ -263,7 +281,7 @@ class ER {
     }
     for (const p of this.visible) {
       if (p === this.current || p === dragging) continue;
-      p.draw(o.hint && p === f && free && p.mode === "wait" && !dragging && !redHint);
+      p.draw(false);
     }
     if (this.current) this.current.draw(false);
     if (dragging) dragging.draw(false);
@@ -277,9 +295,6 @@ class ER {
     if (redHint) {
       fill("#C0392B");
       text("Drag me to the front!", redHint.x, redHint.y - 172 + bob);
-    } else if (o.hint && f && free && f.mode === "wait" && !dragging) {
-      fill("#1E7A44");
-      text("Double-click me!", f.x, f.y - 172 + bob);
     }
     textStyle(NORMAL);
 
