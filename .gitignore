@@ -1,0 +1,13 @@
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Processing build output (processing_v1)
+**/out/
+**/application.*/
+
+# local test helpers
+node_modules/
