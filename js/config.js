@@ -24,13 +24,13 @@ const CONFIG = {
   // Fill in GOOGLE_FORM to save to a Google Form (works for everyone, no sign-in).
   // Leave url empty to try the artifact's built-in database instead (team testing only).
   GOOGLE_FORM: {
-    url: "",              // e.g. "https://docs.google.com/forms/d/e/XXXX/formResponse"
-    entry: "",            // e.g. "entry.123456789" (one long-answer question that receives JSON)
+    url: "https://docs.google.com/forms/d/1yqWxM0Z-2nK5EWDkxcUUCrxCWaqdUf28hxJwrPcOg-A",              // e.g. "https://docs.google.com/forms/d/e/XXXX/formResponse"
+    entry: "entry.800895178",            // e.g. "entry.123456789" (one long-answer question that receives JSON)
   },
   // For stats.html: the Google Sheet that collects the form's responses
   GOOGLE_SHEET: {
-    id: "",               // the part between /d/ and /edit in the sheet URL
-    gid: "0",
+    id: "14Ptl7AsharSVUPedD8xR1RsCb8JsWzEzzUpjOyjS3u4",               // the part between /d/ and /edit in the sheet URL
+    gid: "984589868",
   },
 };
 
