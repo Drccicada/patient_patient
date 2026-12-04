@@ -3,12 +3,10 @@
 // Drawn in a 1280x720 "room space"; Round 3 draws four of them at half size.
 // Layout (left -> right): Doctor | waiting room (FRONT is next to the doctor) | entrance
 // =====================================================================
-
 const DOCTOR_X = 150;
 const LINE_X0 = 330;          // first seat (the front)
 const LINE_X1 = 1150;         // last seat
 const LINE_Y = 440;
-
 class ER {
   // queueName: Lazy | Tidy | Picky | Smart ; auto: the computer presses "send"
   constructor(queueName, spawns, auto) {
@@ -31,15 +29,11 @@ class ER {
     this.drag = null;          // { p, x, y, index } while the player drags someone
     this.movedOnce = false;    // hides the "Drag me" hint after the first move
   }
-
   canSort() { return this.queue.name === "Hand"; }
-
   doctorFree() { return this.current === null; }
   front() { return this.queue.peek(); }
-
   update(dt) {
     this.clock += dt;
-
     // arrivals
     while (this.nextSpawn < this.spawns.length && this.spawns[this.nextSpawn].t <= this.clock) {
       const sp = this.spawns[this.nextSpawn];
@@ -49,7 +43,6 @@ class ER {
       this.queue.insert(p);
       this.visible.push(p);
     }
-
     // patience runs out
     for (const p of this.queue.displayOrder()) {
       p.patience -= dt;
@@ -78,6 +71,23 @@ class ER {
     }
 
     // the doctor
+        // the doctor
+    if (this.current) {
+      this.doctorLeft -= dt;
+      if (this.doctorLeft <= 0) {
+        this.current.mode = "done";
+        this.current = null;
+        this.react = CONFIG.COMPUTER_REACT;
+      }
+    } else if (this.queue.size() > 0) {
+      if (this.auto) {
+        this.react -= dt;                       // Round 3：電腦仍保留反應時間
+        if (this.react <= 0) this.sendFront();
+      } else {
+        this.sendFront();                       // 玩家模式：醫生一有空就自動送最前面的人
+      }
+    }
+    /*
     if (this.current) {
       this.doctorLeft -= dt;
       if (this.doctorLeft <= 0) {
@@ -94,10 +104,10 @@ class ER {
       }
     }
 
+    */
     if (this.queue.steps !== this.lastSteps) { this.stepFlash = 8; this.lastSteps = this.queue.steps; }
     if (this.stepFlash > 0) this.stepFlash--;
     if (this.waveFlash > 0) this.waveFlash--;
-
     this.layout();
     for (const p of this.visible) p.update();
     if (this.drag) { this.drag.p.x = this.drag.x; this.drag.p.y = this.drag.y; }
@@ -105,7 +115,6 @@ class ER {
     for (const t of this.toasts) { t.y -= 0.8; t.life--; }
     this.toasts = this.toasts.filter(t => t.life > 0);
   }
-
   // The player double-clicked patient p.
   trySend(p) {
     if (p.mode !== "wait") return;
@@ -117,7 +126,6 @@ class ER {
     }
     this.sendFront();
   }
-
   // ---- dragging (Round 2) ----
   // Returns true if p may be dragged. Round 1: no cutting in line.
   startDrag(p, x, y) {
@@ -131,7 +139,6 @@ class ER {
     this.drag = { p, dx: p.x - x, dy: p.y - y - 20, x: p.x, y: p.y - 20, index: this.queue.displayOrder().indexOf(p) };
     return true;
   }
-
   dragTo(x, y) {
     if (!this.drag) return;
     this.drag.x = x + this.drag.dx; this.drag.y = y + this.drag.dy;
@@ -140,7 +147,6 @@ class ER {
     const gap = this.lineGap(n + 1);
     this.drag.index = Math.max(0, Math.min(n, Math.round((x - LINE_X0) / gap)));
   }
-
   endDrag() {
     if (!this.drag) return;
     const { p, index } = this.drag;
@@ -151,12 +157,11 @@ class ER {
       if (index === 0 && p.severity === 3) this.toast("To the front!", p.x, p.y - 110, "#1E7A44");
     }
   }
-
   lineGap(n) { return Math.min(118, (LINE_X1 - LINE_X0) / Math.max(1, n - 1)); }
-
   sendFront() {
     const p = this.queue.extractMax();
     if (!p) return;
+    if (this.drag && this.drag.p === p) this.drag = null;
     p.mode = "doctor";
     this.current = p;
     this.doctorLeft = this.rules.doctorSec;
@@ -166,9 +171,7 @@ class ER {
     if (!this.auto) this.toast("+" + pts, DOCTOR_X, LINE_Y - 190, "#1E7A44");
     if (p.severity === 3) this.stats.redWaits.push(this.clock - p.arrive);
   }
-
   toast(msg, x, y, col) { this.toasts.push({ msg, x, y, col, life: 70 }); }
-
   // Where everyone should walk to.
   layout() {
     if (this.current) { this.current.tx = DOCTOR_X + 40; this.current.ty = LINE_Y - 10; }
@@ -197,14 +200,12 @@ class ER {
     }
     for (let i = 0; i < n; i++) { order[i].tx = LINE_X0 + i * gap; order[i].ty = LINE_Y; }
   }
-
   // Patient under the pointer (room coordinates), front-most drawn last wins.
   patientAt(mx, my) {
     const order = this.queue.displayOrder();
     for (let i = 0; i < order.length; i++) if (order[i].hit(mx, my)) return order[i];
     return null;
   }
-
   draw(opts) {
     const o = Object.assign({ hint: false, compact: false }, opts || {});
     push();
@@ -213,7 +214,6 @@ class ER {
     fill("#EEF3F7"); rect(0, 0, 1280, 720);
     fill("#DDE6EE"); rect(0, 560, 1280, 160);
     fill("#C9D6E2"); rect(0, 556, 1280, 6);
-
     // doctor room
     fill("#FFFFFF"); stroke("#B8C6D3"); strokeWeight(3);
     rect(30, 190, 230, 360, 14);
@@ -231,11 +231,9 @@ class ER {
       fill(0, 0, 0, 40); rect(60, 520, 170, 12, 6);
       fill("#3C8DE0"); rect(60, 520, 170 * r, 12, 6);
     }
-
     // entrance
     fill("#F7E9D7"); rect(1200, 330, 80, 230);
     fill(120); textSize(16); text("ENTRANCE", 1240, 310);
-
     // FRONT marker
     if (!(this.queue.name === "Smart" && this.pyramid)) {
       fill(90); textSize(18); text("FRONT", LINE_X0, 300);
@@ -243,7 +241,6 @@ class ER {
     } else {
       this.drawPyramidLines();
     }
-
     // where the dragged patient will land
     if (this.drag) {
       const gx = LINE_X0 + this.drag.index * this.lineGap(this.queue.size());
@@ -253,7 +250,6 @@ class ER {
       drawingContext.setLineDash([]);
       noStroke();
     }
-
     // patients
     const f = this.front();
     const dragging = this.drag ? this.drag.p : null;
@@ -264,12 +260,10 @@ class ER {
     for (const p of this.visible) {
       if (p === this.current || p === dragging) continue;
       p.draw(o.hint && p === f && free && p.mode === "wait" && !dragging && !redHint);
+      p.draw(false);
     }
     if (this.current) this.current.draw(false);
     if (dragging) dragging.draw(false);
-
-
-
     // Hints (Round 1 and 2). Round 2 first teaches dragging a red patient to the front;
     // after the player's first move only "Double-click me!" stays.
     const bob = Math.sin(frameCount * 0.12) * 4;
@@ -294,7 +288,6 @@ class ER {
       textSize(o.compact ? 40 : 28); textStyle(BOLD);
       text("AMBULANCE ARRIVING!", 640, 133); textStyle(NORMAL);
     }
-
     // floating messages
     for (const t of this.toasts) {
       const c = color(t.col); c.setAlpha(Math.min(255, t.life * 6));
@@ -303,7 +296,6 @@ class ER {
     }
     pop();
   }
-
   drawPyramidLines() {
     const h = this.queue.heap;
     stroke(190); strokeWeight(3);
@@ -313,7 +305,6 @@ class ER {
     }
     noStroke();
   }
-
   drawDoctor(x, y) {
     push();
     translate(x, y);
@@ -328,9 +319,7 @@ class ER {
     arc(0, -18, 26, 26, 0, PI);                       // stethoscope
     pop();
   }
-
   score() { return Math.round(this.points + this.stats.idle * CONFIG.SCORE.idlePerSec); }
-
   summary() {
     const w = this.stats.redWaits;
     return {
