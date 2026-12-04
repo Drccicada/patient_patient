@@ -20,11 +20,30 @@ const CONFIG = {
   MAX_REDS_IN_A_ROW: 2,
   SEED: 2026,             // same patient list for everyone, every round
 
+  // ---- Ambulance wave: a group arrives near the end of every round ----
+  AMBULANCE: { at: 35, count: 5, reds: 2, within: 2.5 },   // at 35 s, 5 patients (2 red) within 2.5 s
+
+  // ---- Score (Round 1 and 2) ----
+  SCORE: {
+    save: { 3: 30, 2: 20, 1: 10 },   // sent to the doctor: red / yellow / green
+    lostRed: -80,                    // a red patient collapses (the worst thing that can happen)
+    left: -10,                       // a yellow or green patient walks out
+    idlePerSec: -2,                  // the doctor is FREE but nobody was sent
+  },
+
+  // ---- Hard mode (chosen on the title screen) ----
+  HARD: {
+    ARRIVE_EARLY: 2.5,    // patients come faster
+    ARRIVE_LATE: 1.9,
+    DOCTOR_SEC: 5,        // the doctor is a bit faster too
+    WORSEN_AFTER: 13,     // a yellow patient who waits this long turns red
+  },
+
   // ---- Saving results ----
   // Fill in GOOGLE_FORM to save to a Google Form (works for everyone, no sign-in).
   // Leave url empty to try the artifact's built-in database instead (team testing only).
   GOOGLE_FORM: {
-    url: "https://docs.google.com/forms/d/1yqWxM0Z-2nK5EWDkxcUUCrxCWaqdUf28hxJwrPcOg-A",              // e.g. "https://docs.google.com/forms/d/e/XXXX/formResponse"
+    url: "https://docs.google.com/forms/d/1yqWxM0Z-2nK5EWDkxcUUCrxCWaqdUf28hxJwrPcOg-A/formResponse",   // e.g. "https://docs.google.com/forms/d/e/XXXX/formResponse"
     entry: "entry.800895178",            // e.g. "entry.123456789" (one long-answer question that receives JSON)
   },
   // For stats.html: the Google Sheet that collects the form's responses
@@ -39,5 +58,17 @@ const SYMPTOMS = {
   2: ["Broken arm", "High fever", "Deep burn", "Bad asthma"],           // yellow — Serious
   3: ["Heart attack", "Severe bleeding", "Can't breathe", "Stroke"],    // red    — Critical
 };
+
+// The numbers for the current mode ("normal" or "hard").
+let MODE = "normal";
+function modeRules() {
+  const hard = MODE === "hard";
+  return {
+    arriveEarly: hard ? CONFIG.HARD.ARRIVE_EARLY : CONFIG.ARRIVE_EARLY,
+    arriveLate: hard ? CONFIG.HARD.ARRIVE_LATE : CONFIG.ARRIVE_LATE,
+    doctorSec: hard ? CONFIG.HARD.DOCTOR_SEC : CONFIG.DOCTOR_SEC,
+    worsenAfter: hard ? CONFIG.HARD.WORSEN_AFTER : null,   // normal mode: nobody gets worse
+  };
+}
 
 const SEV_NAME = { 1: "Minor", 2: "Serious", 3: "Critical" };

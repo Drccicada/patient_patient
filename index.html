@@ -35,6 +35,15 @@
   .card button { margin-top: 18px; font-size: 22px; font-weight: 700; color: #fff; background: var(--accent);
     border: 0; border-radius: 12px; padding: 12px 40px; cursor: pointer; }
   .card button:hover { background: var(--accent-hover); }
+  .modes { display: flex; gap: 10px; justify-content: center; margin: 16px auto 0; max-width: 360px; }
+  .modes label { flex: 1; margin: 0; cursor: pointer; }
+  .modes input { position: absolute; opacity: 0; pointer-events: none; }
+  .modes span { display: flex; flex-direction: column; justify-content: center; min-height: 54px; padding: 6px 10px; border-radius: 12px;
+    border: 2px solid #CBD6E0; color: var(--ink); font-size: 18px; box-sizing: border-box; }
+  .modes small { font-size: 12px; color: var(--muted); }
+  .modes input:checked + span { border-color: var(--accent); background: rgba(60,163,106,.12); }
+  .modes input[value="hard"]:checked + span { border-color: #DC3232; background: rgba(220,50,50,.10); }
+  .modes input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
   .card .note { margin-top: 14px; font-size: 13px; color: var(--muted); }
 
   #rotate { display: none; position: fixed; inset: 0; background: var(--bg); color: #fff;
@@ -52,12 +61,16 @@
     <ol>
       <li>Patients come to the ER. Red ones can't wait long.</li>
       <li>When the doctor is <b>FREE</b>, <b>double-click the first patient</b> in line.</li>
-      <li>In Round 2 you may <b>drag patients</b> to change the order.</li>
+      <li>In Round 2 you may <b>drag patients</b> to change the order. Get the highest score!</li>
       <li>Play 3 short rounds and compare the results.</li>
     </ol>
     <label for="nickname">Your nickname (no real name needed)</label>
     <input id="nickname" maxlength="20" autocomplete="off" placeholder="e.g. Nurse Joy">
-    <br><button id="startBtn">Start</button>
+    <div class="modes" role="radiogroup" aria-label="Difficulty">
+      <label><input type="radio" name="mode" value="normal" checked><span><b>Normal</b></span></label>
+      <label><input type="radio" name="mode" value="hard"><span><b>Hard</b><small>faster · patients get worse</small></span></label>
+    </div>
+    <button id="startBtn">Start</button>
     <p class="note">About 3 minutes. Your nickname and scores are saved for our class experiment.</p>
     <p class="note"><a href="stats.html" style="color:inherit">Class results</a></p>
   </div>

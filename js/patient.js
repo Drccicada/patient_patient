@@ -14,21 +14,31 @@ function mulberry32(seed) {
   };
 }
 
-// The arrival schedule: [{t, severity, symptom, look}, ...]
+// The arrival schedule: [{t, severity, symptom, look, wave}, ...]
+// Same seed + same mode -> same patients for everyone. The ambulance wave is added on top.
 function makeSpawns(seed) {
+  const R = modeRules();
   const rng = mulberry32(seed);
   const list = [];
+  const pick = sev => SYMPTOMS[sev][Math.floor(rng() * SYMPTOMS[sev].length)];
   let t = 1.0, redsInARow = 0;
   while (t < CONFIG.ROUND_SEC - 1) {
     const r = rng();
     let sev = r < CONFIG.RED_RATE ? 3 : (r < CONFIG.RED_RATE + CONFIG.YELLOW_RATE ? 2 : 1);
     if (sev === 3 && redsInARow >= CONFIG.MAX_REDS_IN_A_ROW) sev = rng() < 0.45 ? 2 : 1;
     redsInARow = sev === 3 ? redsInARow + 1 : 0;
-    const pool = SYMPTOMS[sev];
-    list.push({ t, severity: sev, symptom: pool[Math.floor(rng() * pool.length)], look: Math.floor(rng() * 4) });
-    const gap = t < CONFIG.EARLY_UNTIL ? CONFIG.ARRIVE_EARLY : CONFIG.ARRIVE_LATE;
+    list.push({ t, severity: sev, symptom: pick(sev), look: Math.floor(rng() * 4) });
+    const gap = t < CONFIG.EARLY_UNTIL ? R.arriveEarly : R.arriveLate;
     t += gap * (0.8 + 0.4 * rng());
   }
+  // ambulance wave: reds arrive in the middle and at the back of the group
+  const A = CONFIG.AMBULANCE;
+  for (let i = 0; i < A.count; i++) {
+    const red = i >= A.count - A.reds * 2 && (A.count - 1 - i) % 2 === 0;
+    const sev = red ? 3 : (rng() < 0.5 ? 2 : 1);
+    list.push({ t: A.at + i * A.within / A.count, severity: sev, symptom: pick(sev), look: Math.floor(rng() * 4), wave: true });
+  }
+  list.sort((a, b) => a.t - b.t);
   return list;
 }
 
@@ -48,10 +58,20 @@ class Patient {
     this.patience = this.maxPatience;
     this.x = 1400; this.y = 430;  // start outside, on the right
     this.tx = this.x; this.ty = this.y;
+    this.waited = 0;              // seconds spent in the waiting room
     this.mode = "wait";           // wait | doctor | out | fall
     this.alpha = 255;
     this.tilt = 0;
     this.shake = 0;               // "no" head shake (frames)
+  }
+
+  // Hard mode: a yellow patient who waited too long becomes red, with a fresh red patience bar.
+  worsen() {
+    this.severity = 3;
+    this.symptom = "Getting worse!";
+    this.maxPatience = CONFIG.PATIENCE[3];
+    this.patience = this.maxPatience;
+    this.shake = 24;
   }
 
   ratio() { return Math.max(0, Math.min(1, this.patience / this.maxPatience)); }

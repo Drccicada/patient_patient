@@ -25,6 +25,9 @@ class ER {
     this.stepFlash = 0;
     this.lastSteps = 0;
     this.stats = { saved: 0, lost: 0, left: 0, redWaits: [], idle: 0 };
+    this.rules = modeRules();
+    this.points = 0;           // score before the idle penalty
+    this.waveFlash = 0;        // frames left for the "AMBULANCE!" banner
     this.drag = null;          // { p, x, y, index } while the player drags someone
     this.movedOnce = false;    // hides the "Drag me" hint after the first move
   }
@@ -39,7 +42,9 @@ class ER {
 
     // arrivals
     while (this.nextSpawn < this.spawns.length && this.spawns[this.nextSpawn].t <= this.clock) {
-      const p = new Patient(this.spawns[this.nextSpawn], this.nextSpawn);
+      const sp = this.spawns[this.nextSpawn];
+      const p = new Patient(sp, this.nextSpawn);
+      if (sp.wave && this.waveFlash <= 0 && !this.waveShown) { this.waveFlash = 150; this.waveShown = true; }
       this.nextSpawn++;
       this.queue.insert(p);
       this.visible.push(p);
@@ -48,18 +53,26 @@ class ER {
     // patience runs out
     for (const p of this.queue.displayOrder()) {
       p.patience -= dt;
+      p.waited += dt;
+      if (this.rules.worsenAfter && p.severity === 2 && p.waited >= this.rules.worsenAfter) {
+        p.worsen();
+        this.queue.update(p);
+        this.toast("Worse!", p.x, p.y - 110, "#DC3232");
+      }
       if (p.patience <= 0) {
         if (this.drag && this.drag.p === p) this.drag = null;
         this.queue.remove(p);
         if (p.severity === 3) {
           this.stats.lost++;
+          this.points += CONFIG.SCORE.lostRed;
           p.mode = "fall";
-          this.toast("Lost!", p.x, p.y - 100, "#DC3232");
+          this.toast("Lost! " + CONFIG.SCORE.lostRed, p.x, p.y - 100, "#DC3232");
         } else {
           this.stats.left++;
+          this.points += CONFIG.SCORE.left;
           p.mode = "out";
           p.tx = 1450;
-          this.toast("Left", p.x, p.y - 100, "#888888");
+          this.toast("Left " + CONFIG.SCORE.left, p.x, p.y - 100, "#888888");
         }
       }
     }
@@ -83,6 +96,7 @@ class ER {
 
     if (this.queue.steps !== this.lastSteps) { this.stepFlash = 8; this.lastSteps = this.queue.steps; }
     if (this.stepFlash > 0) this.stepFlash--;
+    if (this.waveFlash > 0) this.waveFlash--;
 
     this.layout();
     for (const p of this.visible) p.update();
@@ -145,8 +159,11 @@ class ER {
     if (!p) return;
     p.mode = "doctor";
     this.current = p;
-    this.doctorLeft = CONFIG.DOCTOR_SEC;
+    this.doctorLeft = this.rules.doctorSec;
     this.stats.saved++;
+    const pts = CONFIG.SCORE.save[p.severity];
+    this.points += pts;
+    if (!this.auto) this.toast("+" + pts, DOCTOR_X, LINE_Y - 190, "#1E7A44");
     if (p.severity === 3) this.stats.redWaits.push(this.clock - p.arrive);
   }
 
@@ -210,7 +227,7 @@ class ER {
     this.drawDoctor(95, 470);
     if (this.current) {
       // treatment progress
-      const r = 1 - this.doctorLeft / CONFIG.DOCTOR_SEC;
+      const r = 1 - this.doctorLeft / this.rules.doctorSec;
       fill(0, 0, 0, 40); rect(60, 520, 170, 12, 6);
       fill("#3C8DE0"); rect(60, 520, 170 * r, 12, 6);
     }
@@ -266,6 +283,18 @@ class ER {
     }
     textStyle(NORMAL);
 
+    // ambulance banner
+    if (this.waveFlash > 0) {
+      const a = Math.min(255, this.waveFlash * 6);
+      const on = Math.floor(frameCount / 10) % 2 === 0;
+      fill(on ? color(220, 50, 50, a) : color(255, 255, 255, a));
+      stroke(220, 50, 50, a); strokeWeight(3);
+      rect(440, 104, 400, 56, 12); noStroke();
+      fill(on ? color(255, 255, 255, a) : color(220, 50, 50, a));
+      textSize(o.compact ? 40 : 28); textStyle(BOLD);
+      text("AMBULANCE ARRIVING!", 640, 133); textStyle(NORMAL);
+    }
+
     // floating messages
     for (const t of this.toasts) {
       const c = color(t.col); c.setAlpha(Math.min(255, t.life * 6));
@@ -300,6 +329,8 @@ class ER {
     pop();
   }
 
+  score() { return Math.round(this.points + this.stats.idle * CONFIG.SCORE.idlePerSec); }
+
   summary() {
     const w = this.stats.redWaits;
     return {
@@ -309,6 +340,7 @@ class ER {
       wait: w.length ? +(w.reduce((a, b) => a + b, 0) / w.length).toFixed(1) : 0,
       idle: +this.stats.idle.toFixed(1),
       steps: this.queue.steps,     // Round 2: the player's moves
+      score: this.score(),
     };
   }
 }

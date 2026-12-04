@@ -26,6 +26,10 @@
   th { color: var(--muted); font-weight: 600; }
   .scroll { overflow-x: auto; }
   #status { color: var(--muted); }
+  .boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-bottom: 24px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 2px 0 8px; }
+  td.first { font-weight: 800; }
+  .boards th:nth-child(2), .boards td:nth-child(2) { text-align: left; }
   button { font-size: 16px; padding: 8px 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
 </style>
 </head>
@@ -35,7 +39,11 @@
   <p class="sub">Normal Queue (Round 1) vs sorting by hand (Round 2) — same patients, same doctor. <span id="status">Loading…</span></p>
 
   <div class="grid">
-    <div class="card"><div class="label">Players</div><div class="big" id="players">–</div></div>
+    <div class="card"><div class="label">Players</div><div class="big" id="players">–</div>
+      <div class="label" id="modesplit"></div></div>
+    <div class="card"><div class="label">Average score</div>
+      <div class="vs"><div><div class="big" id="score1">–</div><div class="label">Normal Queue</div></div>
+      <div><div class="big green" id="score2">–</div><div class="label">You sorted</div></div></div></div>
     <div class="card"><div class="label">Red patients lost (average)</div>
       <div class="vs"><div><div class="big red" id="lost1">–</div><div class="label">Normal Queue</div></div>
       <div><div class="big green" id="lost2">–</div><div class="label">You sorted</div></div></div></div>
@@ -45,12 +53,19 @@
     <div class="card"><div class="label">Lost fewer red patients after sorting</div><div class="big green" id="better">–</div></div>
   </div>
 
+  <div class="boards">
+    <div class="card"><strong>Top 10 — Normal</strong><div class="hint">Round 2 score · ties: fewer drags</div>
+      <table><thead><tr><th>#</th><th>Nickname</th><th>Score</th><th>Lost</th><th>Drags</th></tr></thead><tbody id="topNormal"></tbody></table></div>
+    <div class="card"><strong>Top 10 — Hard</strong><div class="hint">Round 2 score · ties: fewer drags</div>
+      <table><thead><tr><th>#</th><th>Nickname</th><th>Score</th><th>Lost</th><th>Drags</th></tr></thead><tbody id="topHard"></tbody></table></div>
+  </div>
+
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
       <strong>Every player</strong><button id="reload">Refresh</button>
     </div>
     <div class="scroll"><table>
-      <thead><tr><th>Nickname</th><th>R1 saved</th><th>R1 lost</th><th>R1 waited</th><th>R2 saved</th><th>R2 lost</th><th>R2 waited</th><th>R2 drags</th><th>Time</th></tr></thead>
+      <thead><tr><th>Nickname</th><th>Mode</th><th>R1 score</th><th>R2 score</th><th>R1 saved</th><th>R1 lost</th><th>R1 waited</th><th>R2 saved</th><th>R2 lost</th><th>R2 waited</th><th>R2 drags</th><th>Time</th></tr></thead>
       <tbody id="rows"></tbody>
     </table></div>
   </div>
@@ -94,8 +109,33 @@ async function loadFromDb() {
 const num = v => (typeof v === "number" && isFinite(v) ? v : 0);
 const avg = (list, key) => list.length ? list.reduce((a, r) => a + num(r[key]), 0) / list.length : 0;
 
+function cell(tr, v) {
+  const td = document.createElement("td");
+  td.textContent = v == null ? "" : String(v);     // never markup
+  tr.appendChild(td);
+  return td;
+}
+
+function renderBoard(id, list) {
+  const tbody = $(id);
+  tbody.textContent = "";
+  const top = list.slice().sort((a, b) => num(b.r2_score) - num(a.r2_score) || num(a.r2_moves) - num(b.r2_moves)).slice(0, 10);
+  if (!top.length) { const tr = document.createElement("tr"); cell(tr, "No players yet").colSpan = 5; tbody.appendChild(tr); return; }
+  top.forEach((r, i) => {
+    const tr = document.createElement("tr");
+    [i + 1, r.nickname, r.r2_score, r.r2_lost, r.r2_moves].forEach((v, k) => { const td = cell(tr, v); if (i === 0 && k < 3) td.className = "first"; });
+    tbody.appendChild(tr);
+  });
+}
+
 function render(list) {
+  const hard = list.filter(r => r.mode === "hard"), normal = list.filter(r => r.mode !== "hard");
   $("players").textContent = list.length;
+  $("modesplit").textContent = list.length ? normal.length + " normal · " + hard.length + " hard" : "";
+  $("score1").textContent = list.length ? Math.round(avg(list, "r1_score")) : "–";
+  $("score2").textContent = list.length ? Math.round(avg(list, "r2_score")) : "–";
+  renderBoard("topNormal", normal);
+  renderBoard("topHard", hard);
   $("lost1").textContent = avg(list, "r1_lost").toFixed(1);
   $("lost2").textContent = avg(list, "r2_lost").toFixed(1);
   $("wait1").textContent = avg(list, "r1_wait").toFixed(1) + "s";
@@ -106,12 +146,9 @@ function render(list) {
   tbody.textContent = "";
   list.slice().sort((a, b) => String(b.time).localeCompare(String(a.time))).forEach(r => {
     const tr = document.createElement("tr");
-    [r.nickname, r.r1_saved, r.r1_lost, r.r1_wait, r.r2_saved, r.r2_lost, r.r2_wait, r.r2_moves,
-     r.time ? new Date(r.time).toLocaleTimeString() : ""].forEach(v => {
-      const td = document.createElement("td");
-      td.textContent = v == null ? "" : String(v);     // never markup
-      tr.appendChild(td);
-    });
+    [r.nickname, r.mode === "hard" ? "Hard" : "Normal", r.r1_score, r.r2_score, r.r1_saved, r.r1_lost, r.r1_wait,
+     r.r2_saved, r.r2_lost, r.r2_wait, r.r2_moves,
+     r.time ? new Date(r.time).toLocaleTimeString() : ""].forEach(v => cell(tr, v));
     tbody.appendChild(tr);
   });
 }

@@ -1,9 +1,10 @@
 // =====================================================================
 // queues.js — four ways to keep the waiting room.
-// Every strategy offers the same three operations:
+// Every strategy offers the same operations:
 //   insert(p)      a patient arrives
 //   extractMax()   the doctor takes the most urgent patient
 //   remove(p)      a patient gives up and leaves
+//   update(p)      hard mode: p just became more urgent
 // and counts `steps` (compare + move), so Round 3 can show how much work each one does.
 // =====================================================================
 
@@ -18,6 +19,7 @@ class LazyQueue {
   constructor() { this.items = []; this.steps = 0; this.name = "Lazy"; this.label = "Normal queue"; }
   insert(p) { this.items.push(p); this.steps += 1; }
   extractMax() { this.steps += 1; return this.items.shift(); }   // just the first one
+  update() {}                                                     // a normal queue doesn't care
   remove(p) { const i = this.items.indexOf(p); if (i >= 0) this.items.splice(i, 1); }
   peek() { return this.items[0]; }
   size() { return this.items.length; }
@@ -30,6 +32,7 @@ class HandQueue {
   constructor() { this.items = []; this.steps = 0; this.name = "Hand"; this.label = "You sort"; }
   insert(p) { this.items.push(p); }
   extractMax() { return this.items.shift(); }               // whoever the player put first
+  update() {}                                                // the player has to re-sort
   remove(p) { const i = this.items.indexOf(p); if (i >= 0) this.items.splice(i, 1); }
   move(p, to) {                                              // returns true if the order changed
     const from = this.items.indexOf(p);
@@ -62,6 +65,18 @@ class TidyQueue {
   }
   extractMax() { this.steps += 1; return this.items.shift(); }
   remove(p) { const i = this.items.indexOf(p); if (i >= 0) this.items.splice(i, 1); }
+  update(p) {                                  // walk forward from where p sits now
+    let i = this.items.indexOf(p);
+    if (i < 0) return;
+    this.items.splice(i, 1);
+    while (i > 0) {
+      this.steps += 1;
+      if (!higher(p, this.items[i - 1])) break;
+      this.steps += 1;
+      i--;
+    }
+    this.items.splice(i, 0, p);
+  }
   peek() { return this.items[0]; }
   size() { return this.items.length; }
   displayOrder() { return this.items.slice(); }
@@ -82,6 +97,7 @@ class PickyQueue {
     return this.items.splice(best, 1)[0];
   }
   remove(p) { const i = this.items.indexOf(p); if (i >= 0) this.items.splice(i, 1); }
+  update() {}                                  // it searches at call time anyway
   peek() {
     let best = this.items[0];
     for (const p of this.items) if (higher(p, best)) best = p;
@@ -128,6 +144,7 @@ class SmartQueue {
     if (this.heap.length > 0) { this.heap[0] = last; this.siftDown(0); }
     return top;
   }
+  update(p) { const i = this.heap.indexOf(p); if (i >= 0) this.siftUp(i); }   // climb the pyramid
   remove(p) {                                   // someone leaves: not counted as work
     const i = this.heap.indexOf(p);
     if (i < 0) return;
