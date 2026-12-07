@@ -15,14 +15,14 @@ function mulberry32(seed) {
 }
 
 // The arrival schedule: [{t, severity, symptom, look, wave}, ...]
-// Same seed + same mode -> same patients for everyone. The ambulance wave is added on top.
+// Same seed + same mode -> same patients every game. Ambulance groups are added on top.
 function makeSpawns(seed) {
   const R = modeRules();
   const rng = mulberry32(seed);
   const list = [];
   const pick = sev => SYMPTOMS[sev][Math.floor(rng() * SYMPTOMS[sev].length)];
   let t = 1.0, redsInARow = 0;
-  while (t < CONFIG.ROUND_SEC - 1) {
+  while (t < CONFIG.GAME_SEC - 8) {
     const r = rng();
     let sev = r < CONFIG.RED_RATE ? 3 : (r < CONFIG.RED_RATE + CONFIG.YELLOW_RATE ? 2 : 1);
     if (sev === 3 && redsInARow >= CONFIG.MAX_REDS_IN_A_ROW) sev = rng() < 0.45 ? 2 : 1;
@@ -31,12 +31,14 @@ function makeSpawns(seed) {
     const gap = t < CONFIG.EARLY_UNTIL ? R.arriveEarly : R.arriveLate;
     t += gap * (0.8 + 0.4 * rng());
   }
-  // ambulance wave: reds arrive in the middle and at the back of the group
+  // ambulances: reds arrive in the middle and at the back of each group
   const A = CONFIG.AMBULANCE;
-  for (let i = 0; i < A.count; i++) {
-    const red = i >= A.count - A.reds * 2 && (A.count - 1 - i) % 2 === 0;
-    const sev = red ? 3 : (rng() < 0.5 ? 2 : 1);
-    list.push({ t: A.at + i * A.within / A.count, severity: sev, symptom: pick(sev), look: Math.floor(rng() * 4), wave: true });
+  for (let at = A.first; at < CONFIG.GAME_SEC - 15; at += A.every) {
+    for (let i = 0; i < A.count; i++) {
+      const red = i >= A.count - A.reds * 2 && (A.count - 1 - i) % 2 === 0;
+      const sev = red ? 3 : (rng() < 0.5 ? 2 : 1);
+      list.push({ t: at + i * A.within / A.count, severity: sev, symptom: pick(sev), look: Math.floor(rng() * 4), wave: at });
+    }
   }
   list.sort((a, b) => a.t - b.t);
   return list;
@@ -102,7 +104,7 @@ class Patient {
     rotate(this.tilt);
     const a = Math.max(0, Math.min(255, this.alpha));
 
-    // glow on the patient the player should double-click
+    // glow
     if (highlight) {
       noStroke();
       const pulse = 0.5 + 0.5 * Math.sin(frameCount * 0.15);
